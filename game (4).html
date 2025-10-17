@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Straight Shooter</title>
+<style>
+body { margin:0; overflow:hidden; background:#111; }
+canvas { display:block; background:#222; }
+#info { position:absolute; top:10px; left:10px; color:white; font-family:sans-serif; font-size:18px; }
+#cps { position:absolute; top:10px; right:10px; color:white; font-family:sans-serif; font-size:18px; }
+#lives { position:absolute; top:40px; left:10px; color:white; font-family:sans-serif; font-size:18px; }
+#stopBtn { position:absolute; top:70px; left:10px; font-size:18px; z-index:10; }
+#enemySpeedSelect { position:absolute; top:110px; left:10px; }
+#homeBtn { position:absolute; top:160px; left:10px; font-size:18px; }
+#tryAgainScreen {
+    display:none;
+    position:absolute;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background:blue;
+    color:white;
+    text-align:center;
+    font-family:sans-serif;
+    z-index:100;
+}
+#stars span { font-size:50px; opacity:0; transition: opacity 0.5s ease; margin:5px; }
+#restartBtn { font-size:20px; margin-top:20px; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="info">Level: 1 • Time: 0s</div>
+<div id="cps">CPS: 0</div>
+<div id="lives">Lives: 2</div>
+
+<label for="enemySpeedSelect">Enemy Speed:</label>
+<select id="enemySpeedSelect">
+    <option value="0.5">Slow</option>
+    <option value="1" selected>Normal</option>
+    <option value="1.5">Fast</option>
+</select>
+
+<button id="stopBtn">Stop</button>
+<button id="homeBtn">⬅ Home</button>
+
+<!-- Try Again / Restart Overlay -->
+<div id="tryAgainScreen">
+    <h1 id="tryAgainMessage">Game Over!</h1>
+    <p id="levelTime">Time: 0s</p>
+    <div id="stars">
+        <span>⭐</span>
+        <span>⭐</span>
+        <span>⭐</span>
+    </div>
+    <button id="restartBtn">Restart</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player = { x:0, y:0, width:50, height:50, color:"#0f0" };
+let bullets = [];
+let enemies = [];
+let level = 1;
+let enemySpeed = 1;
+let lives = 2;
+let levelStartTime = Date.now();
+let totalTimes = [];
+let cps = 0, cpsCount = 0, cpsStart = Date.now();
+let gamePaused = false;
+
+// Resize canvas
+function resizeCanvas(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    player.x = canvas.width/2 - player.width/2;
+    player.y = canvas.height - 100;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+// Pause button
+document.getElementById("stopBtn").addEventListener("click", () => { gamePaused = !gamePaused; });
+
+// Home button
+document.getElementById("homeBtn").addEventListener("click", () => { window.location.href = "index.html"; });
+
+// Enemy speed selector
+document.getElementById("enemySpeedSelect").addEventListener("change", function() {
+    enemySpeed = parseFloat(this.value);
+    enemies.forEach(e => {
+        e.dy = e.size > 20 ? enemySpeed*0.8 : enemySpeed;
+    });
+});
+
+// Shoot bullets
+window.addEventListener("mousedown", () => {
+    if(!gamePaused) bullets.push({ x: player.x + player.width/2, y: player.y, dy:-10, life:100 });
+    cpsCount++;
+});
+
+// Spawn enemies
+function spawnEnemies(){
+    enemies = [];
+    let count = 3 + (level-1);
+    for(let i=0;i<count;i++){
+        enemies.push({ x: player.x + player.width/2, y: -20 - i*60, size:20, health:1 + Math.floor(Math.random()*3), dy:enemySpeed, color:"#f00" });
+    }
+    let crazyCount = 1 + Math.floor(level/3);
+    for(let i=0;i<crazyCount;i++){
+        enemies.push({ x: player.x + player.width/2, y: -50 - i*80, size:40, health:5 + Math.floor(Math.random()*6), dy:enemySpeed*0.8, color:"#ff0" });
+    }
+}
+
+// Draw player
+function drawPlayer(){
+    ctx.fillStyle=player.color;
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+    let elapsed = ((Date.now()-levelStartTime)/1000).toFixed(1);
+    ctx.fillStyle="white";
+    ctx.font="20px sans-serif";
+    ctx.fillText("Time: "+elapsed+"s", player.x-20, player.y-50);
+}
+
+// Draw pause overlay
+function drawPauseOverlay(){
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff";
+    ctx.font = "50px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PAUSED", canvas.width/2, canvas.height/2);
+}
+
+// Update bullets
+function updateBullets(){
+    for(let i=bullets.length-1;i>=0;i--){
+        let b = bullets[i];
+        b.y += b.dy;
+        b.life--;
+        ctx.fillStyle="#fff";
+        ctx.beginPath();
+        ctx.arc(b.x,b.y,5,0,Math.PI*2);
+        ctx.fill();
+        if(b.life<=0) bullets.splice(i,1);
+    }
+}
+
+// Update enemies
+function updateEnemies(){
+    for(let i=enemies.length-1;i>=0;i--){
+        let e = enemies[i];
+        e.y += e.dy;
+        ctx.fillStyle=e.color;
+        ctx.fillRect(e.x-e.size/2,e.y-e.size/2,e.size,e.size);
+        ctx.fillStyle="#000";
+        ctx.fillRect(e.x-e.size/2,e.y-e.size/2-5,e.size,4);
+        ctx.fillStyle="#f00";
+        ctx.fillRect(e.x-e.size/2,e.y-e.size/2-5,e.size*(e.health/(e.size>20?10:4)),4);
+
+        // Collision with player
+        if(e.y+e.size/2 >= player.y){
+            enemies.splice(i,1);
+            lives--;
+            document.getElementById("lives").textContent = "Lives: "+lives;
+            if(lives <= 0){
+                let finalTime = ((Date.now()-levelStartTime)/1000).toFixed(1);
+                showTryAgainScreen(finalTime, level);
+            }
+        }
+
+        // Collision with bullets
+        for(let j=bullets.length-1;j>=0;j--){
+            let b = bullets[j];
+            if(b.x > e.x - e.size/2 && b.x < e.x + e.size/2 && b.y > e.y - e.size/2 && b.y < e.y + e.size/2){
+                e.health--;
+                bullets.splice(j,1);
+                if(e.health<=0) enemies.splice(i,1);
+                break;
+            }
+        }
+    }
+}
+
+// Try Again / Level Complete screen
+function showTryAgainScreen(finalTime, levelReached){
+    const screen = document.getElementById("tryAgainScreen");
+    screen.style.display = "block";
+    document.getElementById("levelTime").textContent = "Time: " + finalTime + "s";
+
+    const stars = document.querySelectorAll("#stars span");
+    stars.forEach(s => s.style.opacity = 0);
+
+    let starCount = 1;
+    if(levelReached >= 15) starCount = 3;
+    else if(levelReached >= 5) starCount = 2;
+
+    stars.forEach((s, i) => {
+        if(i < starCount){
+            setTimeout(() => { s.style.opacity = 1; }, i * 500);
+        }
+    });
+}
+
+// Restart button
+document.getElementById("restartBtn").addEventListener("click", () => {
+    document.getElementById("tryAgainScreen").style.display = "none";
+    level = 1;
+    lives = 2;
+    totalTimes = [];
+    bullets = [];
+    enemySpeed = parseFloat(document.getElementById("enemySpeedSelect").value);
+    spawnEnemies();
+    levelStartTime = Date.now();
+});
+
+// Game loop
+function gameLoop(){
+    if(enemies.length===0){
+        let timeTaken = ((Date.now()-levelStartTime)/1000).toFixed(1);
+        totalTimes.push(timeTaken);
+        if(level<20){
+            level++;
+            document.getElementById("info").textContent = "Level: "+level+" • Time: 0s";
+            levelStartTime = Date.now();
+            spawnEnemies();
+        }
+    }
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(gamePaused) { drawPauseOverlay(); requestAnimationFrame(gameLoop); return; }
+    drawPlayer();
+    updateBullets();
+    updateEnemies();
+    document.getElementById("info").textContent = "Level: "+level+" • Time: "+((Date.now()-levelStartTime)/1000).toFixed(1)+"s";
+    requestAnimationFrame(gameLoop);
+}
+
+spawnEnemies();
+gameLoop();
+</script>
+
+</body>
+</html>
